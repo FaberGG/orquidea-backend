@@ -116,11 +116,12 @@ En `application.yaml`, bajo `app.storage`:
 | `imagen.ancho-maximo` | `STORAGE_IMAGEN_ANCHO_MAXIMO` | `1600` | Ancho de la foto guardada |
 | `imagen.ancho-miniatura` | `STORAGE_IMAGEN_ANCHO_MINIATURA` | `480` | Ancho de la miniatura |
 | `imagen.calidad-jpeg` | `STORAGE_IMAGEN_CALIDAD_JPEG` | `0.85` | Calidad JPEG, de 0 a 1 |
-| `imagen.megapixeles-maximos` | — | `50` | Resolución máxima aceptada |
-| `imagen.procesamientos-simultaneos` | — | `2` | Fotos que se procesan a la vez |
+| `imagen.megapixeles-maximos` | `STORAGE_IMAGEN_MEGAPIXELES_MAXIMOS` | `50` | Resolución máxima aceptada |
+| `imagen.procesamientos-simultaneos` | `STORAGE_IMAGEN_PROCESAMIENTOS_SIMULTANEOS` | `2` | Fotos que se procesan a la vez |
 | `reprocesar-fotos` | `STORAGE_REPROCESAR_FOTOS` | `no` | `no`, `simular` o `aplicar` (ver abajo) |
 
-Cambiar el ancho o la calidad solo afecta a las fotos que se suban después.
+Cambiar el ancho o la calidad solo afecta a las fotos que se suban después. Para instancias de 512 MB, ver los
+límites recomendados en la [guía de despliegue](../despliegue.md#memoria-con-fotos-grandes-en-instancias-de-512-mb).
 
 ## Reprocesar las fotos existentes
 
