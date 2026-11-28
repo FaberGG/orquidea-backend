@@ -226,6 +226,20 @@ El pooler del plan Free admite pocas conexiones en total. Cada instancia de la A
 así que con `5` caben la API desplegada y alguien conectado desde local. Si aparece `max clients reached`, bajar ese
 valor o revisar cuántas instancias están conectadas.
 
+### `SSL error: Remote host terminated the handshake` al arrancar
+
+Con muy poca CPU (0,1 en el plan gratuito de Render), el primer saludo SSL de la JVM tarda más de lo que espera el
+pooler de Supabase (unos 6 s), y el pooler corta la conexión. El segundo intento entra, porque el código de cifrado ya
+quedó cargado. Por eso Flyway reintenta la primera conexión hasta 5 veces (`spring.flyway.connect-retries` en
+`application.yaml`, PR #26). En el log se ve `Retrying in 1 sec...` y después el arranque sigue normal.
+
+Si una versión anterior al PR #26 falla así, agregar la variable `SPRING_FLYWAY_CONNECTRETRIES=10` y volver a
+desplegar. Se escribe así, sin guion bajo entre `CONNECT` y `RETRIES`.
+
+Si falla en todos los reintentos, no es esto: revisar `POSTGRES_URL`, sin saltos de línea ni espacios, y si la IP
+quedó bloqueada en **Project Settings → Database → Network Bans**. Supabase bloquea las IPs con varios intentos fallidos
+de contraseña.
+
 ### Memoria con fotos grandes en instancias de 512 MB
 
 Decodificar una foto ocupa unos 4 bytes por píxel: unos 50 MB una de 12 MP y unos 200 MB una de 50 MP, más las
