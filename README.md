@@ -92,6 +92,7 @@ miniatura para los listados: ver [docs/api/procesamiento-de-fotos.md](docs/api/p
 
 El esquema se versiona con **Flyway** en `src/main/resources/db/migration` (`V<n>__descripcion.sql`). Hibernate solo valida (`ddl-auto: validate`). Nunca se edita una migración ya subida: los cambios van en una nueva.
 
+Toda tabla nueva activa RLS en su migración (`ALTER TABLE <tabla> ENABLE ROW LEVEL SECURITY;`), para que Supabase no la exponga por su API REST; `DatabaseSecurityTest` lo comprueba. Ver [seguridad de la base de datos](docs/despliegue.md#seguridad-de-la-base-de-datos).
 ### Pruebas
 
 ```bash
