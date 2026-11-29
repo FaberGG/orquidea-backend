@@ -15,6 +15,11 @@ spring:
     hibernate:
       # El esquema lo maneja Flyway (src/main/resources/db/migration); Hibernate solo verifica que coincida.
       ddl-auto: validate
+  flyway:
+    # Con poca CPU (0,1 en el plan gratuito de Render) el primer saludo SSL de la JVM tarda más de lo que espera
+    # el pooler de Supabase y la conexión se corta; el segundo intento ya entra. Espera 1, 2, 4, 8 y 16 s entre
+    # intentos: si la base de datos de verdad no responde, el arranque falla a los ~30 s.
+    connect-retries: 5
   servlet:
     multipart:
       max-file-size: ${app.storage.tamano-maximo-imagen}
