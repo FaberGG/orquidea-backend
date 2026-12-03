@@ -1,6 +1,7 @@
 package com.orquidea.api.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.orquidea.api.model.ConservationStatus;
 import com.orquidea.api.model.Kingdom;
 import com.orquidea.api.model.TaxonCategory;
@@ -18,6 +19,8 @@ import java.util.UUID;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+// Jackson deja al final las propiedades renombradas; así "class" queda en su lugar de la jerarquía
+@JsonPropertyOrder({"id", "categoria", "scientificNameID", "scientificName", "vernacularName", "kingdom", "phylum", "class"})
 @Schema(description = "Ficha taxonómica publicada")
 public class TaxonDto {
 
