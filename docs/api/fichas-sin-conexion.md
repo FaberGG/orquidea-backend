@@ -45,7 +45,10 @@ Las fichas salen en orden alfabético por nombre común: sin importar mayúscula
 }
 ```
 
-Cada elemento de `fichas` tiene el mismo formato de `GET /api/fichas-taxonomicas/{id}` (`TaxonDto`).
+Cada elemento de `fichas` tiene el mismo formato de `GET /api/fichas-taxonomicas/{id}` (`TaxonDto`). Desde
+SCRUM-61 la ficha trae la jerarquía taxonómica Darwin Core completa (`scientificNameID`, `kingdom`, `phylum`, `class`,
+`order`, `family`, `genus`, `specificEpithet`, `infraspecificEpithet`); entre esos campos solo `scientificName` es
+obligatorio, así que los demás, `vernacularName` incluido, pueden venir en `null` y la copia local debe admitirlos.
 
 ### Flujo en la app
 
