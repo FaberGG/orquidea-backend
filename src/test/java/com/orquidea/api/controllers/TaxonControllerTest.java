@@ -62,6 +62,8 @@ class TaxonControllerTest extends IntegrationTestBase {
     private static final String MENSAJE_OBLIGATORIOS = "Debes completar todos los campos obligatorios.";
     private static final String MENSAJE_FORMATO = "El formato de la imagen no es válido.";
     private static final String MENSAJE_SIN_FOTO = "Debes seleccionar una imagen.";
+    private static final List<String> CAMPOS_TAXONOMICOS_OPCIONALES = List.of("scientificNameID", "vernacularName",
+            "kingdom", "phylum", "class", "order", "family", "genus", "specificEpithet", "infraspecificEpithet");
 
     private static byte[] png;
     private static byte[] jpeg;
@@ -94,11 +96,18 @@ class TaxonControllerTest extends IntegrationTestBase {
                 .andExpect(header().string(HttpHeaders.LOCATION, startsWith("http://localhost" + RUTA_FICHAS + "/")))
                 .andExpect(jsonPath("$.id").isNotEmpty())
                 .andExpect(jsonPath("$.categoria").value("AVE"))
+                .andExpect(jsonPath("$.scientificNameID").value("https://www.gbif.org/species/2488361"))
+                .andExpect(jsonPath("$.kingdom").value("ANIMALIA"))
+                .andExpect(jsonPath("$.phylum").value("Chordata"))
+                .andExpect(jsonPath("$.class").value("Aves"))
+                .andExpect(jsonPath("$.taxonClass").doesNotExist())
                 .andExpect(jsonPath("$.order").value("Passeriformes"))
                 .andExpect(jsonPath("$.family").value("Thraupidae"))
                 .andExpect(jsonPath("$.genus").value("Thraupis"))
                 .andExpect(jsonPath("$.scientificName").value(scientificName))
                 .andExpect(jsonPath("$.vernacularName").value("Azulejo"))
+                .andExpect(jsonPath("$.specificEpithet").value("episcopus"))
+                .andExpect(jsonPath("$.infraspecificEpithet").value("cana"))
                 .andExpect(jsonPath("$.alimentacion").value("Frutos e insectos"))
                 .andExpect(jsonPath("$.rolEnHumedal").value("Dispersor de semillas"))
                 .andExpect(jsonPath("$.estadoConservacion").value("LC"))
@@ -140,8 +149,7 @@ class TaxonControllerTest extends IntegrationTestBase {
     // Escenario 2: campos obligatorios incompletos
 
     @ParameterizedTest
-    @ValueSource(strings = {"categoria", "order", "family", "genus", "scientificName", "vernacularName",
-            "alimentacion", "rolEnHumedal", "estadoConservacion"})
+    @ValueSource(strings = {"categoria", "scientificName", "alimentacion", "rolEnHumedal", "estadoConservacion"})
     @DisplayName("Escenario 2: falta un campo obligatorio")
     void campoObligatorioFaltante(String campo) throws Exception {
         Map<String, String> datos = formulario(nombreCientificoUnico());
@@ -154,9 +162,148 @@ class TaxonControllerTest extends IntegrationTestBase {
     @DisplayName("Escenario 2: un campo con solo espacios cuenta como vacío")
     void campoObligatorioEnBlanco() throws Exception {
         Map<String, String> datos = formulario(nombreCientificoUnico());
-        datos.put("vernacularName", "   ");
+        datos.put("scientificName", "   ");
 
         esperarError(crear(tokenAdministrador, datos, fotoPng()), 400, MENSAJE_OBLIGATORIOS);
+    }
+
+    // SCRUM-61: jerarquía taxonómica Darwin Core; solo scientificName es obligatorio entre los campos taxonómicos
+
+    @ParameterizedTest
+    @ValueSource(strings = {"scientificNameID", "vernacularName", "kingdom", "phylum", "class", "order", "family",
+            "genus", "specificEpithet", "infraspecificEpithet"})
+    @DisplayName("SCRUM-61: cada campo taxonómico, salvo el nombre científico, es opcional")
+    void campoTaxonomicoOpcional(String campo) throws Exception {
+        Map<String, String> datos = formulario(nombreCientificoUnico());
+        datos.remove(campo);
+
+        crear(tokenAdministrador, datos, fotoPng())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$." + campo).doesNotExist());
+    }
+
+    @Test
+    @DisplayName("SCRUM-61: se crea una ficha solo con el nombre científico y los datos propios de la app")
+    void creacionSoloConNombreCientifico() throws Exception {
+        String scientificName = nombreCientificoUnico();
+        Map<String, String> datos = new LinkedHashMap<>();
+        datos.put("categoria", "PLANTA");
+        datos.put("scientificName", scientificName);
+        datos.put("alimentacion", "Fotosíntesis");
+        datos.put("rolEnHumedal", "Refugio de fauna");
+        datos.put("estadoConservacion", "NE");
+
+        String id = idDe(crear(tokenAdministrador, datos, fotoPng())
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+
+        var consulta = mockMvc.perform(get(RUTA_FICHAS + "/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scientificName").value(scientificName));
+        for (String campo : CAMPOS_TAXONOMICOS_OPCIONALES) {
+            consulta.andExpect(jsonPath("$." + campo).doesNotExist());
+        }
+    }
+
+    @Test
+    @DisplayName("SCRUM-61: un campo opcional vacío o con solo espacios queda sin valor, y los demás se recortan")
+    void camposOpcionalesEnBlanco() throws Exception {
+        Map<String, String> datos = formulario(nombreCientificoUnico());
+        datos.put("phylum", "");
+        datos.put("class", "   ");
+        datos.put("infraspecificEpithet", " ");
+        datos.put("genus", "  Thraupis  ");
+
+        crear(tokenAdministrador, datos, fotoPng())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.phylum").doesNotExist())
+                .andExpect(jsonPath("$.class").doesNotExist())
+                .andExpect(jsonPath("$.infraspecificEpithet").doesNotExist())
+                .andExpect(jsonPath("$.genus").value("Thraupis"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PLANTAE", "FUNGI"})
+    @DisplayName("SCRUM-61: el reino acepta los mismos valores de los reportes")
+    void reinosValidos(String reino) throws Exception {
+        Map<String, String> datos = formulario(nombreCientificoUnico());
+        datos.put("kingdom", reino);
+
+        crear(tokenAdministrador, datos, fotoPng())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.kingdom").value(reino));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DESCONOCIDO", "PROTISTA"})
+    @DisplayName("SCRUM-61: el reino DESCONOCIDO, propio de los reportes, o uno inexistente se rechazan")
+    void reinoInvalido(String reino) throws Exception {
+        Map<String, String> datos = formulario(nombreCientificoUnico());
+        datos.put("kingdom", reino);
+
+        esperarError(crear(tokenAdministrador, datos, fotoPng()), 400, "El valor del campo 'kingdom' no es válido.");
+    }
+
+    @Test
+    @DisplayName("SCRUM-61: un campo taxonómico demasiado largo se rechaza con su límite")
+    void campoTaxonomicoDemasiadoLargo() throws Exception {
+        Map<String, String> datos = formulario(nombreCientificoUnico());
+        datos.put("class", "a".repeat(101));
+
+        esperarError(crear(tokenAdministrador, datos, fotoPng()), 400, "La clase no puede superar 100 caracteres.");
+    }
+
+    @Test
+    @DisplayName("SCRUM-61 y HU-8: la edición reemplaza la jerarquía; un campo opcional no enviado queda sin valor")
+    void edicionDeLaJerarquia() throws Exception {
+        String scientificName = nombreCientificoUnico();
+        String id = idDe(crearFicha(scientificName));
+        Map<String, String> datos = formulario(scientificName);
+        datos.put("class", "Insecta");
+        datos.put("kingdom", "ANIMALIA");
+        datos.remove("genus");
+        datos.remove("infraspecificEpithet");
+
+        editar(tokenAdministrador, id, datos, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.class").value("Insecta"))
+                .andExpect(jsonPath("$.genus").doesNotExist())
+                .andExpect(jsonPath("$.infraspecificEpithet").doesNotExist());
+        mockMvc.perform(get(RUTA_FICHAS + "/" + id))
+                .andExpect(jsonPath("$.class").value("Insecta"))
+                .andExpect(jsonPath("$.family").value("Thraupidae"))
+                .andExpect(jsonPath("$.genus").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("SCRUM-61: una ficha sin nombre común aparece en el listado, después de las que lo tienen")
+    void fichaSinNombreComunAlFinalDelListado() throws Exception {
+        String conNombre = crearConNombreComun("Zorzal");
+        Map<String, String> datos = formulario(nombreCientificoUnico());
+        datos.remove("vernacularName");
+        String sinNombre = idDe(crear(tokenAdministrador, datos, fotoPng())
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+
+        assertThat(listadoCompleto(null)).extracting(ficha -> ficha.get("id")).containsSubsequence(conNombre, sinNombre);
+    }
+
+    @Test
+    @DisplayName("SCRUM-61: OpenAPI publica el término DwC 'class' y solo marca como obligatorios los campos requeridos")
+    void openApiDescribeJerarquiaDarwinCore() throws Exception {
+        String documento = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.TaxonDto.properties.class").exists())
+                .andExpect(jsonPath("$.components.schemas.TaxonDto.properties.taxonClass").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.TaxonRequest.properties.class").exists())
+                .andExpect(jsonPath("$.components.schemas.TaxonRequest.properties.taxonClass").doesNotExist())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        List<String> obligatorios = JsonPath.read(documento, "$.components.schemas.TaxonRequest.required");
+        assertThat(obligatorios).containsExactlyInAnyOrder(
+                "categoria", "scientificName", "alimentacion", "rolEnHumedal", "estadoConservacion");
+        List<String> reinos = JsonPath.read(documento, "$.components.schemas.TaxonRequest.properties.kingdom.enum");
+        assertThat(reinos).containsExactly("ANIMALIA", "PLANTAE", "FUNGI");
     }
 
     @Test
@@ -309,12 +456,12 @@ class TaxonControllerTest extends IntegrationTestBase {
         String id = JsonPath.read(crearFicha(scientificName), "$.id");
         Map<String, String> datos = formulario(scientificName);
         datos.put("vernacularName", "Nombre que no debe guardarse");
-        datos.remove("family");
+        datos.remove("alimentacion");
 
         esperarError(editar(tokenAdministrador, id, datos, null), 400, MENSAJE_OBLIGATORIOS);
         mockMvc.perform(get(RUTA_FICHAS + "/" + id))
                 .andExpect(jsonPath("$.vernacularName").value("Azulejo"))
-                .andExpect(jsonPath("$.family").value("Thraupidae"));
+                .andExpect(jsonPath("$.alimentacion").value("Frutos e insectos"));
     }
 
     @Test
@@ -324,7 +471,7 @@ class TaxonControllerTest extends IntegrationTestBase {
         String creada = crearFicha(scientificName);
         String id = JsonPath.read(creada, "$.id");
         Map<String, String> datos = formulario(scientificName);
-        datos.remove("genus");
+        datos.remove("rolEnHumedal");
 
         esperarError(editar(tokenAdministrador, id, datos, null), 400, MENSAJE_OBLIGATORIOS);
         mockMvc.perform(get(RUTA_FICHAS + "/" + id))
@@ -972,11 +1119,17 @@ class TaxonControllerTest extends IntegrationTestBase {
     private static Map<String, String> formulario(String scientificName) {
         Map<String, String> datos = new LinkedHashMap<>();
         datos.put("categoria", "AVE");
+        datos.put("scientificNameID", "https://www.gbif.org/species/2488361");
+        datos.put("scientificName", scientificName);
+        datos.put("vernacularName", "Azulejo");
+        datos.put("kingdom", "ANIMALIA");
+        datos.put("phylum", "Chordata");
+        datos.put("class", "Aves");
         datos.put("order", "Passeriformes");
         datos.put("family", "Thraupidae");
         datos.put("genus", "Thraupis");
-        datos.put("scientificName", scientificName);
-        datos.put("vernacularName", "Azulejo");
+        datos.put("specificEpithet", "episcopus");
+        datos.put("infraspecificEpithet", "cana");
         datos.put("alimentacion", "Frutos e insectos");
         datos.put("rolEnHumedal", "Dispersor de semillas");
         datos.put("estadoConservacion", "LC");

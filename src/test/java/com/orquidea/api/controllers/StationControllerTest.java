@@ -113,6 +113,23 @@ class StationControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("SCRUM-61: una ficha sin nombre común, que ahora es opcional, se muestra en la estación después de las demás")
+    void fichaSinNombreComun() throws Exception {
+        Taxon sinNombre = crearFicha(null);
+        Taxon garza = crearFicha("Garza real");
+        Map<String, String> datos = formulario("Mirador del juncal");
+        datos.put("fichaIds", sinNombre.getId() + "," + garza.getId());
+
+        String id = JsonPath.read(crearEstacion(datos), "$.id");
+        mockMvc.perform(get(RUTA_ESTACIONES + "/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fichas.length()").value(2))
+                .andExpect(jsonPath("$.fichas[0].id").value(garza.getId().toString()))
+                .andExpect(jsonPath("$.fichas[1].id").value(sinNombre.getId().toString()))
+                .andExpect(jsonPath("$.fichas[1].vernacularName").doesNotExist());
+    }
+
+    @Test
     @DisplayName("HU-13: el listado sale en orden alfabético por nombre, sin importar mayúsculas ni tildes")
     void listadoOrdenadoPorNombre() throws Exception {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
