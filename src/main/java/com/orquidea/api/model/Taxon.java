@@ -27,8 +27,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Ficha de una especie del humedal. Los campos taxonómicos corresponden a términos Darwin Core (DwC);
- * alimentacion, rolEnHumedal y estadoConservacion no tienen término DwC y se nombran en español.
+ * Ficha de una especie del humedal. Los campos taxonómicos corresponden a términos Darwin Core (DwC) y, salvo
+ * scientificName, son opcionales; categoria, alimentacion, rolEnHumedal y estadoConservacion no tienen término DwC
+ * y se nombran en español.
  */
 @Entity
 @Table(name = "fichas_taxonomicas")
@@ -47,25 +48,53 @@ public class Taxon {
     @Column(nullable = false, length = 20)
     private TaxonCategory categoria;
 
-    /** DwC: order */
-    @Column(name = "orden", nullable = false, length = 100)
-    private String order;
+    /**
+     * DwC: scientificNameID. Identificador global de la especie en un catálogo internacional (Catalogue of Life,
+     * GBIF). Opcional.
+     */
+    @Column(name = "id_nombre_cientifico", length = 300)
+    private String scientificNameID;
 
-    /** DwC: family */
-    @Column(name = "familia", nullable = false, length = 100)
-    private String family;
-
-    /** DwC: genus */
-    @Column(name = "genero", nullable = false, length = 100)
-    private String genus;
-
-    /** DwC: scientificName. Único sin distinguir mayúsculas. */
+    /** DwC: scientificName. Único sin distinguir mayúsculas; el único campo taxonómico obligatorio. */
     @Column(name = "nombre_cientifico", nullable = false, length = 200)
     private String scientificName;
 
     /** DwC: vernacularName */
-    @Column(name = "nombre_comun", nullable = false, length = 150)
+    @Column(name = "nombre_comun", length = 150)
     private String vernacularName;
+
+    /** DwC: kingdom. Nunca DESCONOCIDO, que solo aplica a los reportes ciudadanos. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reino", length = 20)
+    private Kingdom kingdom;
+
+    /** DwC: phylum */
+    @Column(name = "filo", length = 100)
+    private String phylum;
+
+    /** DwC: class. Se llama taxonClass porque class es palabra reservada en Java. */
+    @Column(name = "clase", length = 100)
+    private String taxonClass;
+
+    /** DwC: order */
+    @Column(name = "orden", length = 100)
+    private String order;
+
+    /** DwC: family */
+    @Column(name = "familia", length = 100)
+    private String family;
+
+    /** DwC: genus */
+    @Column(name = "genero", length = 100)
+    private String genus;
+
+    /** DwC: specificEpithet */
+    @Column(name = "epiteto_especifico", length = 100)
+    private String specificEpithet;
+
+    /** DwC: infraspecificEpithet. Solo para subespecies o variedades. */
+    @Column(name = "epiteto_infraespecifico", length = 100)
+    private String infraspecificEpithet;
 
     @Column(nullable = false, length = 2000)
     private String alimentacion;

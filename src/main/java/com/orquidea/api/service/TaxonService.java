@@ -11,6 +11,7 @@ import com.orquidea.api.exception.InvalidRequestException;
 import com.orquidea.api.exception.OperationNotAllowedException;
 import com.orquidea.api.exception.ResourceNotFoundException;
 import com.orquidea.api.mapper.TaxonMapper;
+import com.orquidea.api.model.Kingdom;
 import com.orquidea.api.model.Taxon;
 import com.orquidea.api.model.TaxonCategory;
 import com.orquidea.api.model.TaxonPhoto;
@@ -65,12 +66,13 @@ public class TaxonService {
      */
     @Transactional
     public TaxonDto crear(TaxonRequest solicitud) {
-        String scientificName = solicitud.getScientificName().trim();
+        validarReino(solicitud);
+        String scientificName = solicitud.scientificName().trim();
         if (taxonRepository.existsByScientificNameIgnoreCase(scientificName)) {
             throw nombreDuplicado(scientificName);
         }
-        List<MultipartFile> archivos = solicitud.getFotos() == null ? List.of()
-                : solicitud.getFotos().stream().filter(archivo -> archivo != null && !archivo.isEmpty()).toList();
+        List<MultipartFile> archivos = solicitud.fotos() == null ? List.of()
+                : solicitud.fotos().stream().filter(archivo -> archivo != null && !archivo.isEmpty()).toList();
         if (archivos.isEmpty()) {
             throw new InvalidRequestException(MENSAJE_FOTO_OBLIGATORIA);
         }
@@ -91,7 +93,8 @@ public class TaxonService {
     @Transactional
     public TaxonDto actualizar(UUID id, TaxonRequest solicitud) {
         Taxon ficha = buscar(id);
-        String scientificName = solicitud.getScientificName().trim();
+        validarReino(solicitud);
+        String scientificName = solicitud.scientificName().trim();
         if (taxonRepository.existsByScientificNameIgnoreCaseAndIdNot(scientificName, id)) {
             throw nombreDuplicado(scientificName);
         }
@@ -195,6 +198,13 @@ public class TaxonService {
                 .miniaturaClave(guardada.miniaturaClave())
                 .posicion(posicion)
                 .build());
+    }
+
+    /** SCRUM-61: el reino es opcional, pero DESCONOCIDO solo existe para los reportes ciudadanos. */
+    private static void validarReino(TaxonRequest solicitud) {
+        if (solicitud.kingdom() == Kingdom.DESCONOCIDO) {
+            throw new InvalidRequestException("El valor del campo 'kingdom' no es válido.");
+        }
     }
 
     private static DuplicateResourceException nombreDuplicado(String scientificName) {
