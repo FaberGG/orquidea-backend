@@ -1,18 +1,70 @@
 
+# Uso:
+#   docker compose up -d                  -> db, pgadmin y storage (para correr la API desde el IDE)
+#   docker compose --profile app up -d    -> también la API en contenedor
+# Requiere un archivo .env (copiar .env.example).
+
 services:
   api:
     build: .
     image: orquidea-backend:latest
     container_name: orquidea-api
+    profiles: ["app"]
     ports:
-      - "8080:8080"
+      - "${PORT:-${PUERTO_API:-8080}}:${PORT:-${PUERTO_API:-8080}}"
     environment:
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/orquidea_db
-      - SPRING_DATASOURCE_USERNAME=orquidea_user
-      - SPRING_DATASOURCE_PASSWORD=orquidea_pass
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Puerto configurable para Render, Fly.io y Docker local
+      - PORT=${PORT:-${PUERTO_API:-8080}}
+
+      # Base de datos PostgreSQL
+      - POSTGRES_URL=${POSTGRES_URL:-jdbc:postgresql://db:5432/${POSTGRES_DB:-orquidea_db}}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_POOL_MAXIMO=${POSTGRES_POOL_MAXIMO:-10}
+
+      # JWT
+      - JWT_SECRETO=${JWT_SECRETO}
+      - JWT_EXPIRACION=${JWT_EXPIRACION:-8h}
+
+      # Superadministrador
+      - SUPERADMIN_NOMBRE=${SUPERADMIN_NOMBRE:-Super}
+      - SUPERADMIN_APELLIDO=${SUPERADMIN_APELLIDO:-Administrador}
+      - SUPERADMIN_CORREO=${SUPERADMIN_CORREO}
+      - SUPERADMIN_CONTRASENA=${SUPERADMIN_CONTRASENA}
+
+      # Administradores
+      - ADMINISTRADORES_LIMITE=${ADMINISTRADORES_LIMITE:-3}
+
+      # Almacenamiento S3
+      # Dentro de Docker la API utiliza el nombre del servicio storage.
+      - STORAGE_ENDPOINT=http://storage:9000
+      - STORAGE_REGION=${STORAGE_REGION:-us-east-1}
+      - STORAGE_ACCESS_KEY=${STORAGE_ACCESS_KEY}
+      - STORAGE_SECRET_KEY=${STORAGE_SECRET_KEY}
+      - STORAGE_BUCKET=${STORAGE_BUCKET:-orquidea}
+      - STORAGE_URL_PUBLICA=${STORAGE_URL_PUBLICA}
+      - STORAGE_CREAR_BUCKET=${STORAGE_CREAR_BUCKET:-true}
+
+      # Optimización de imágenes
+      - STORAGE_IMAGEN_ANCHO_MAXIMO=${STORAGE_IMAGEN_ANCHO_MAXIMO:-1600}
+      - STORAGE_IMAGEN_ANCHO_MINIATURA=${STORAGE_IMAGEN_ANCHO_MINIATURA:-480}
+      - STORAGE_IMAGEN_CALIDAD_JPEG=${STORAGE_IMAGEN_CALIDAD_JPEG:-0.85}
+      - STORAGE_IMAGEN_MEGAPIXELES_MAXIMOS=${STORAGE_IMAGEN_MEGAPIXELES_MAXIMOS:-50}
+      - STORAGE_IMAGEN_PROCESAMIENTOS_SIMULTANEOS=${STORAGE_IMAGEN_PROCESAMIENTOS_SIMULTANEOS:-2}
+      - STORAGE_REPROCESAR_FOTOS=${STORAGE_REPROCESAR_FOTOS:-no}
+
+      # Swagger
+      - SWAGGER_HABILITADO=${SWAGGER_HABILITADO:-true}
+
+      # Correo mediante Resend
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - MAIL_REMITENTE=${MAIL_REMITENTE:-}
+
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_started
     networks:
       - orquidea-network
 
@@ -20,13 +72,34 @@ services:
     image: postgres:alpine
     container_name: orquidea-db
     environment:
-      - POSTGRES_USER=orquidea_user
-      - POSTGRES_PASSWORD=orquidea_pass
-      - POSTGRES_DB=orquidea_db
+      - POSTGRES_USER=${POSTGRES_USER:?Falta .env, copie .env.example a .env}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
     volumes:
       - db_data:/var/lib/postgresql
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PUERTO:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - orquidea-network
+
+  # Almacenamiento S3 local (reemplaza a Cloudflare R2 en desarrollo).
+  # Consola web en el puerto 9001.
+  storage:
+    image: rustfs/rustfs:1.0.0
+    container_name: orquidea-storage
+    environment:
+      - RUSTFS_ACCESS_KEY=${STORAGE_ACCESS_KEY:?Falta STORAGE_ACCESS_KEY en .env, copie .env.example}
+      - RUSTFS_SECRET_KEY=${STORAGE_SECRET_KEY}
+    volumes:
+      - storage_data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
     networks:
       - orquidea-network
 
@@ -34,8 +107,8 @@ services:
     image: dpage/pgadmin4
     container_name: orquidea-pgadmin
     environment:
-      - PGADMIN_DEFAULT_EMAIL=admin@orquidea.local
-      - PGADMIN_DEFAULT_PASSWORD=admin
+      - PGADMIN_DEFAULT_EMAIL=${PGADMIN_CORREO:?Falta PGADMIN_CORREO en .env, copie .env.example}
+      - PGADMIN_DEFAULT_PASSWORD=${PGADMIN_CONTRASENA:?Falta PGADMIN_CONTRASENA en .env, copie .env.example}
     ports:
       - "8081:80"
     depends_on:
@@ -45,6 +118,7 @@ services:
 
 volumes:
   db_data:
+  storage_data:
   pgadmin_data:
 
 networks:

@@ -1,3 +1,105 @@
 spring:
   application:
     name: orquidea-backend
+  config:
+    # Variables locales de cada desarrollador (copiar .env.example a .env). En contenedores se usan variables de entorno.
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:${POSTGRES_PUERTO:5432}/${POSTGRES_DB:orquidea_db}}
+    username: ${POSTGRES_USER:orquidea_user}
+    password: ${POSTGRES_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${POSTGRES_POOL_MAXIMO:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # El esquema lo maneja Flyway (src/main/resources/db/migration); Hibernate solo verifica que coincida.
+      ddl-auto: validate
+  flyway:
+    # Con poca CPU (0,1 en el plan gratuito de Render) el primer saludo SSL de la JVM tarda más de lo que espera
+    # el pooler de Supabase y la conexión se corta; el segundo intento ya entra. Espera 1, 2, 4, 8 y 16 s entre
+    # intentos: si la base de datos de verdad no responde, el arranque falla a los ~30 s.
+    connect-retries: 5
+  servlet:
+    multipart:
+      max-file-size: ${app.storage.tamano-maximo-imagen}
+      # Al crear una ficha llegan hasta 10 fotos de 10 MB, más los campos de texto del formulario
+      max-request-size: 102MB
+  docker:
+    compose:
+      # Al correr desde el IDE levanta db y pgadmin, y los deja encendidos al detener la app.
+      lifecycle-management: start-only
+
+  
+
+server:
+  port: ${PORT:${PUERTO_API:8080}}
+  forward-headers-strategy: framework
+  tomcat:
+    max-swallow-size: 20MB
+
+app:
+  jwt:
+    secreto: ${JWT_SECRETO:}
+    expiracion: ${JWT_EXPIRACION:8h}
+  cors:
+    # Cualquier puerto local, para no reconfigurar cada vez que cambie el puerto del frontend.
+    origenes-permitidos: ${CORS_ORIGENES_PERMITIDOS:http://localhost:*,http://127.0.0.1:*}
+  storage:
+    # Por defecto apunta al RustFS local de docker-compose; en producción, a Cloudflare R2
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    region: ${STORAGE_REGION:us-east-1}
+    access-key: ${STORAGE_ACCESS_KEY:}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    bucket: ${STORAGE_BUCKET:orquidea}
+    url-publica: ${STORAGE_URL_PUBLICA:http://localhost:9000/orquidea}
+    crear-bucket: ${STORAGE_CREAR_BUCKET:true}
+    tamano-maximo-imagen: 10MB
+    # Las fotos se optimizan al subirlas: ver docs/api/procesamiento-de-fotos.md
+    imagen:
+      ancho-maximo: ${STORAGE_IMAGEN_ANCHO_MAXIMO:1600}
+      ancho-miniatura: ${STORAGE_IMAGEN_ANCHO_MINIATURA:480}
+      calidad-jpeg: ${STORAGE_IMAGEN_CALIDAD_JPEG:0.85}
+      # Una foto de 50 MP ocupa unos 200 MB de memoria mientras se procesa
+      megapixeles-maximos: ${STORAGE_IMAGEN_MEGAPIXELES_MAXIMOS:50}
+      procesamientos-simultaneos: ${STORAGE_IMAGEN_PROCESAMIENTOS_SIMULTANEOS:2}
+    # Fotos subidas antes de la optimización: no, simular (solo informa el ahorro en el log) o aplicar
+    reprocesar-fotos: ${STORAGE_REPROCESAR_FOTOS:no}
+  superadministrador:
+    nombre: ${SUPERADMIN_NOMBRE:Super}
+    apellido: ${SUPERADMIN_APELLIDO:Administrador}
+    correo: ${SUPERADMIN_CORREO:}
+    contrasena: ${SUPERADMIN_CONTRASENA:}
+  administradores:
+    limite: ${ADMINISTRADORES_LIMITE:3}
+  componentes:
+    fotos-maximas: 10
+  fichas:
+    fotos-maximas: 10
+  correo:
+    remitente: ${MAIL_REMITENTE:}
+    # API HTTP de Resend. Sin API key los correos solo se registran en el log (desarrollo y pruebas).
+    clave-api: ${RESEND_API_KEY:}
+    url-api: https://api.resend.com
+    tiempo-espera: 10s
+  recuperacion-contrasena:
+    vigencia: 15m
+    intentos-maximos: 5
+    espera-reenvio: 1m
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: false
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_HABILITADO:true}
+  swagger-ui:
+    enabled: ${SWAGGER_HABILITADO:true}
