@@ -41,6 +41,16 @@ public class EmailNotificationService {
                         + "Humedal La Orquídea");
     }
 
+    /** Eliminación de la cuenta propia. Un fallo al enviar se registra, pero la cuenta ya quedó eliminada. */
+    public void notificarEliminacionCuenta(String destinatario, String nombre) {
+        enviar(destinatario,
+                "Tu cuenta del Humedal La Orquídea fue eliminada",
+                "Hola " + nombre + ",\n\n"
+                        + "Tu cuenta fue eliminada junto con tus datos personales. Los reportes de avistamiento que"
+                        + " enviaste se conservan de forma anónima.\n\n"
+                        + "Humedal La Orquídea");
+    }
+
     /**
      * Recuperación de contraseña. Es asíncrono para que la solicitud tarde lo mismo exista o no la cuenta:
      * si la respuesta esperara a Resend, solo tardaría más cuando el correo está registrado.
