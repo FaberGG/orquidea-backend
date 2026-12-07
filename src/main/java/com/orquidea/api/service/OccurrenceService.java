@@ -63,7 +63,8 @@ public class OccurrenceService {
         if (solicitud.getId() != null) {
             Optional<Occurrence> existente = occurrenceRepository.findById(solicitud.getId());
             if (existente.isPresent()) {
-                if (!existente.get().getRecordedBy().getId().equals(idAutor)) {
+                User autorExistente = existente.get().getRecordedBy();
+                if (autorExistente == null || !autorExistente.getId().equals(idAutor)) {
                     throw new DuplicateResourceException("Ya existe un reporte con ese identificador.");
                 }
                 return new CreationResult(aDto(existente.get()), false);

@@ -39,7 +39,8 @@ public class OccurrenceDto {
             nullable = true)
     private BigDecimal decimalLongitude;
 
-    @Schema(description = "Nombre y apellido del autor (DwC: recordedBy)", example = "Ana Gómez")
+    @Schema(description = "Nombre y apellido del autor (DwC: recordedBy), o \"Anónimo\" si el autor eliminó su cuenta",
+            example = "Ana Gómez")
     private String recordedBy;
 
     @Schema(description = "URL pública de la foto, o null si el reporte no tiene", nullable = true,
