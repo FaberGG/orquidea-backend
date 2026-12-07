@@ -1,23 +1,36 @@
 package com.orquidea.api.controllers;
 
+import com.jayway.jsonpath.JsonPath;
 import com.orquidea.api.IntegrationTestBase;
+import com.orquidea.api.mapper.OccurrenceMapper;
 import com.orquidea.api.model.Role;
+import com.orquidea.api.model.ReviewStatus;
 import com.orquidea.api.model.User;
+import com.orquidea.api.repository.OccurrenceRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 
 class AuthControllerTest extends IntegrationTestBase {
@@ -26,6 +39,13 @@ class AuthControllerTest extends IntegrationTestBase {
     private static final String MENSAJE_CREDENCIALES = "Correo o contraseña incorrectos.";
     private static final String MENSAJE_CAMPOS = "Ambos campos son obligatorios.";
     private static final String RUTA_REGISTRO = "/api/autenticacion/registro";
+    private static final String RUTA_REPORTES = "/api/reportes-avistamiento";
+
+    @Autowired
+    private OccurrenceRepository occurrenceRepository;
+
+    @Autowired
+    private TransactionTemplate transacciones;
 
     // Escenario 1: ingreso exitoso
 
@@ -155,6 +175,142 @@ class AuthControllerTest extends IntegrationTestBase {
                 .andExpect(status().isUnauthorized());
     }
 
+    // Eliminación de la cuenta propia
+
+    @Test
+    @DisplayName("Eliminar cuenta: el usuario ya no existe, no puede iniciar sesión y su token deja de servir")
+    void eliminarCuentaPropia() throws Exception {
+        String correo = crearUsuario(Role.USUARIO_REGISTRADO, "Clave-Borrar-1", true);
+        String token = obtenerToken(correo, "Clave-Borrar-1");
+
+        eliminarCuenta(token, "Clave-Borrar-1").andExpect(status().isNoContent());
+
+        assertThat(userRepository.findByCorreo(correo)).isEmpty();
+        esperarCredencialesIncorrectas(iniciarSesion(correo, "Clave-Borrar-1"));
+        mockMvc.perform(get(RUTA_YO).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+        verify(notificacionServicio).notificarEliminacionCuenta(correo, "Usuario");
+    }
+
+    @Test
+    @DisplayName("Eliminar cuenta: sus reportes se conservan como anónimos")
+    void eliminarCuentaAnonimizaReportes() throws Exception {
+        String correo = crearUsuario(Role.USUARIO_REGISTRADO, "Clave-Borrar-2", true);
+        String token = obtenerToken(correo, "Clave-Borrar-2");
+        String respuesta = mockMvc.perform(multipart(RUTA_REPORTES)
+                        .param("occurrenceRemarks", "Una garza en el borde del humedal")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID idReporte = UUID.fromString(JsonPath.read(respuesta, "$.id"));
+
+        eliminarCuenta(token, "Clave-Borrar-2").andExpect(status().isNoContent());
+
+        assertThat(autorDe(idReporte)).isNull();
+        String tokenAdministrador = tokenDeUsuarioNuevo(Role.ADMINISTRADOR);
+        mockMvc.perform(post(RUTA_REPORTES + "/" + idReporte + "/aprobar")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdministrador))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recordedBy").value(OccurrenceMapper.ANONIMO));
+        String foro = mockMvc.perform(get(RUTA_REPORTES).param("tamano", "50"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<String> autores = JsonPath.read(foro, "$.contenido[?(@.id == '" + idReporte + "')].recordedBy");
+        assertThat(autores).containsExactly(OccurrenceMapper.ANONIMO);
+    }
+
+    @Test
+    @DisplayName("Eliminar cuenta: un administrador puede eliminarla y los reportes que revisó conservan su estado")
+    void eliminarCuentaDeAdministradorRevisor() throws Exception {
+        String tokenAutor = tokenDeUsuarioNuevo(Role.USUARIO_REGISTRADO);
+        String respuesta = mockMvc.perform(multipart(RUTA_REPORTES)
+                        .param("occurrenceRemarks", "Un sapo cerca del sendero")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAutor))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID idReporte = UUID.fromString(JsonPath.read(respuesta, "$.id"));
+        String correoAdministrador = crearUsuario(Role.ADMINISTRADOR, "Clave-Borrar-3", true);
+        String tokenAdministrador = obtenerToken(correoAdministrador, "Clave-Borrar-3");
+        mockMvc.perform(post(RUTA_REPORTES + "/" + idReporte + "/aprobar")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdministrador))
+                .andExpect(status().isOk());
+
+        eliminarCuenta(tokenAdministrador, "Clave-Borrar-3").andExpect(status().isNoContent());
+
+        assertThat(userRepository.findByCorreo(correoAdministrador)).isEmpty();
+        transacciones.executeWithoutResult(estado -> {
+            var reporte = occurrenceRepository.findById(idReporte).orElseThrow();
+            assertThat(reporte.getEstado()).isEqualTo(ReviewStatus.APROBADO);
+            assertThat(reporte.getRevisadoPor()).isNull();
+            assertThat(reporte.getRecordedBy()).isNotNull();
+        });
+    }
+
+    @Test
+    @DisplayName("Eliminar cuenta: con la contraseña incorrecta responde 400 y la cuenta sigue")
+    void eliminarCuentaConContrasenaIncorrecta() throws Exception {
+        String correo = crearUsuario(Role.USUARIO_REGISTRADO, "Clave-Borrar-4", true);
+        String token = obtenerToken(correo, "Clave-Borrar-4");
+
+        eliminarCuenta(token, "otra-clave")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("La contraseña es incorrecta."));
+
+        assertThat(userRepository.findByCorreo(correo)).isPresent();
+        verify(notificacionServicio, never()).notificarEliminacionCuenta(any(), any());
+    }
+
+    @Test
+    @DisplayName("Eliminar cuenta: la contraseña es obligatoria")
+    void eliminarCuentaSinContrasena() throws Exception {
+        String token = tokenDeUsuarioNuevo(Role.USUARIO_REGISTRADO);
+
+        eliminarCuenta(token, "")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("La contraseña es obligatoria."));
+    }
+
+    @Test
+    @DisplayName("Eliminar cuenta: sin token responde 401")
+    void eliminarCuentaSinToken() throws Exception {
+        eliminarCuenta(null, "Clave-123").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Eliminar cuenta: un superadministrador puede eliminarla si hay otro habilitado")
+    void eliminarCuentaDeSuperadministradorConOtroHabilitado() throws Exception {
+        String correo = crearUsuario(Role.SUPERADMINISTRADOR, "Clave-Borrar-5", true);
+        String token = obtenerToken(correo, "Clave-Borrar-5");
+
+        eliminarCuenta(token, "Clave-Borrar-5").andExpect(status().isNoContent());
+
+        assertThat(userRepository.findByCorreo(correo)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Eliminar cuenta: el único superadministrador habilitado no puede eliminarla")
+    void eliminarCuentaDelUnicoSuperadministrador() throws Exception {
+        String token = obtenerToken(CORREO_SUPERADMIN, CONTRASENA_SUPERADMIN);
+        // Las otras pruebas comparten la base y pueden haber dejado superadministradores habilitados
+        List<User> otros = userRepository.findByRolIn(List.of(Role.SUPERADMINISTRADOR)).stream()
+                .filter(User::isHabilitado)
+                .filter(u -> !u.getCorreo().equals(CORREO_SUPERADMIN))
+                .toList();
+        otros.forEach(u -> u.setHabilitado(false));
+        userRepository.saveAll(otros);
+        try {
+            eliminarCuenta(token, CONTRASENA_SUPERADMIN)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.mensaje")
+                            .value("No puedes eliminar la cuenta del único superadministrador de la plataforma."));
+
+            assertThat(userRepository.findByCorreo(CORREO_SUPERADMIN)).isPresent();
+        } finally {
+            otros.forEach(u -> u.setHabilitado(true));
+            userRepository.saveAll(otros);
+        }
+    }
+
     // Utilidades
 
     private void esperarCredencialesIncorrectas(ResultActions resultado) throws Exception {
@@ -162,6 +318,19 @@ class AuthControllerTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.estado").value(401))
                 .andExpect(jsonPath("$.mensaje").value(MENSAJE_CREDENCIALES))
                 .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    private ResultActions eliminarCuenta(String token, String contrasena) throws Exception {
+        var solicitud = delete(RUTA_YO).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"contrasena\":\"%s\"}".formatted(contrasena));
+        if (token != null) {
+            solicitud.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        }
+        return mockMvc.perform(solicitud);
+    }
+
+    private User autorDe(UUID idReporte) {
+        return transacciones.execute(estado -> occurrenceRepository.findById(idReporte).orElseThrow().getRecordedBy());
     }
 
     private ResultActions registrar(String nombre, String apellido, String correo, String contrasena) throws Exception {

@@ -15,8 +15,14 @@ public interface OccurrenceMapper {
     @Mapping(target = "recordedBy", source = "reporte.recordedBy")
     OccurrenceDto aDto(Occurrence reporte, String urlFoto, String urlMiniatura);
 
+    /** Nombre que se muestra en los reportes cuyo autor eliminó su cuenta. */
+    String ANONIMO = "Anónimo";
+
     /** Del autor solo se expone el nombre, nunca el correo. */
     default String nombreDe(User autor) {
+        if (autor == null) {
+            return ANONIMO;
+        }
         return autor.getNombre() + " " + autor.getApellido();
     }
 }
