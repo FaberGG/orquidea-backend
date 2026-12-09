@@ -71,11 +71,15 @@ public class Occurrence {
     @Column(nullable = false, length = 20)
     private ReviewStatus estado;
 
-    /** DwC: recordedBy. Siempre es el usuario autenticado que envía el reporte (HU-18, escenario 4). */
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "autor_id", nullable = false)
+    /**
+     * DwC: recordedBy. Siempre es el usuario autenticado que envía el reporte (HU-18, escenario 4).
+     * Queda en null si el autor eliminó su cuenta: el reporte se conserva como anónimo.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "autor_id")
     private User recordedBy;
 
+    /** Null mientras está pendiente, o si el revisor eliminó su cuenta. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "revisor_id")
     private User revisadoPor;

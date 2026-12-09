@@ -1,5 +1,6 @@
 package com.orquidea.api.controllers;
 
+import com.orquidea.api.dto.AccountDeletionRequest;
 import com.orquidea.api.dto.ApiErrorResponse;
 import com.orquidea.api.dto.LoginResponse;
 import com.orquidea.api.dto.RegisterResponse;
@@ -11,6 +12,7 @@ import com.orquidea.api.dto.PasswordResetRequest;
 import com.orquidea.api.security.JwtPrincipal;
 import com.orquidea.api.service.AuthService;
 import com.orquidea.api.service.PasswordResetService;
+import com.orquidea.api.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -23,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,11 +36,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/autenticacion")
 @RequiredArgsConstructor
-@Tag(name = "Autenticación", description = "Inicio de sesión y datos de la sesión actual (HU-1)")
+@Tag(name = "Autenticación", description = "Inicio de sesión, datos de la sesión actual (HU-1) y eliminación de la cuenta")
 public class AuthController {
 
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
+    private final UserService userService;
 
     @PostMapping("/iniciar-sesion")
     @SecurityRequirements
@@ -60,6 +64,25 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     public AuthenticatedUserDto obtenerUsuarioActual(@AuthenticationPrincipal JwtPrincipal usuarioToken) {
         return authService.obtenerUsuarioActual(usuarioToken.id());
+    }
+
+    @DeleteMapping("/yo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Eliminar la cuenta propia",
+            description = "Elimina la cuenta del dueño del token y sus datos personales, tras confirmar la contraseña "
+                    + "actual. Sus reportes de avistamiento se conservan como anónimos (recordedBy = \"Anónimo\"). "
+                    + "Después ya no puede iniciar sesión y el token deja de ser válido. Se envía un correo de "
+                    + "confirmación. El único superadministrador habilitado no puede eliminar su cuenta.")
+    @ApiResponse(responseCode = "204", description = "Cuenta eliminada")
+    @ApiResponse(responseCode = "400", description = "La contraseña es obligatoria, o es incorrecta.",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    @ApiResponse(responseCode = "401", description = "Token ausente, inválido o vencido",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Es la cuenta del único superadministrador habilitado.",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    public void eliminarCuentaPropia(@AuthenticationPrincipal JwtPrincipal usuarioToken,
+                                     @Valid @RequestBody AccountDeletionRequest solicitud) {
+        userService.eliminarCuentaPropia(usuarioToken.id(), solicitud.getContrasena());
     }
 
     @PostMapping("/registro")

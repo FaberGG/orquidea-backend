@@ -35,6 +35,7 @@ Leyenda: ✅ permitido · ❌ 401 sin sesión · ❌ 403 rol insuficiente
 | 11 | POST | `/api/administradores/{id}/revocar-acceso` | ❌ 401 | ❌ 403 | ❌ 403 | ✅ | `AdministratorController` (clase) |
 | 12 | POST | `/api/administradores/registrarAdmin` | ❌ 401 | ❌ 403 | ❌ 403 | ✅ | `AdministratorController` (clase) |
 | 13 | GET | `/api/fichas-taxonomicas/sincronizacion` (`?modificadoDesde=`) | ✅ | ✅ | ✅ | ✅ | `SecurityConfig` (permitAll) |
+| 14 | DELETE | `/api/autenticacion/yo` (cuerpo `{"contrasena"}`) | ❌ 401 | ✅ | ✅ | ✅ (salvo el único habilitado) | `anyRequest().authenticated()` |
 
 Rutas de infraestructura públicas para todos: `OPTIONS /**` (preflight CORS), `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html` y `/error`.
 
@@ -45,6 +46,7 @@ Estas reglas no dependen del rol sino de la lógica de cada servicio:
 - **`PUT /api/administradores/{id}`** solo actúa sobre cuentas con rol `ADMINISTRADOR` (`AdministratorService#actualizar`). Si el id es de un superadministrador o de un usuario registrado responde **404**.
 - **`POST /api/administradores/{id}/revocar-acceso`** acepta cuentas `ADMINISTRADOR` o `SUPERADMINISTRADOR` y las degrada a `USUARIO_REGISTRADO`. Responde **409** si se intenta revocar al único superadministrador habilitado.
 - **`POST /api/administradores/registrarAdmin`** responde **409** si ya hay tantos administradores habilitados como `ADMINISTRADORES_LIMITE` (3 por defecto).
+- **`DELETE /api/autenticacion/yo`** elimina la cuenta del dueño del token (`UserService#eliminarCuentaPropia`). Exige la contraseña actual: si falta o es incorrecta responde **400** (no 401, para no confundirlo con una sesión vencida). Responde **409** si es el único superadministrador habilitado. Se borra la fila del usuario con sus datos personales y su código de recuperación; sus reportes de avistamiento se conservan con el autor en `NULL` y la API los muestra como `"Anónimo"`; los reportes que revisó conservan su estado sin revisor. Después el token deja de servir (401) y el correo queda libre para un registro nuevo.
 - **`POST /api/autenticacion/registro`** siempre crea cuentas `USUARIO_REGISTRADO` (`AuthService#registrarUsuario`), así que no permite escalar privilegios.
 
 ## Comportamiento transversal
